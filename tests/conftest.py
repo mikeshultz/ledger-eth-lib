@@ -6,7 +6,7 @@ from typing import Optional
 
 import pytest
 from eth_account.account import Account
-from eth_account.messages import SignableMessage, encode_defunct
+from eth_account.messages import SignableMessage, encode_defunct, encode_typed_data
 from eth_account.signers.local import LocalAccount
 from eth_utils.hexadecimal import decode_hex
 from hexbytes import HexBytes
@@ -190,6 +190,31 @@ class MockDongle:
             raise ValueError(f"Unknown command {decode_hex(cmd)}")
 
 
+class MockTypedDataDongle(MockDongle):
+    """MockDongle that records EIP-712 APDUs and signs the typed data it holds."""
+
+    def __init__(self, typed_data: dict):
+        """Initialize a mock dongle holding the typed data it will sign."""
+        super().__init__()
+        self.typed_data = typed_data
+        self.eip712_apdus: list[bytes] = []
+
+    def exchange(self, apdu, timeout=20000):
+        """Record EIP-712 APDUs and sign on the full typed data sign APDU."""
+        if apdu[1] in (0x1A, 0x1C):
+            self.eip712_apdus.append(bytes(apdu))
+            return bytearray()
+
+        if apdu[:4] == b"\xe0\x0c\x00\x01":
+            self.eip712_apdus.append(bytes(apdu))
+            path_end = apdu[5] * 4 + 6
+            account = get_account_by_path(apdu[6:path_end])
+            signable = encode_typed_data(full_message=self.typed_data)
+            return self._resp_to_bytearray(account.sign_message(signable))
+
+        return super().exchange(apdu, timeout)
+
+
 class MockExceptionDongle(MockDongle):
     """MockDongle to cause errors."""
 
@@ -211,6 +236,12 @@ class MockExceptionDongle(MockDongle):
 
 def _get_mock_dongle():
     return MockDongle()
+
+
+@pytest.fixture
+def mock_typed_data_dongle():
+    """Build a mock dongle that signs the given typed data."""
+    return MockTypedDataDongle
 
 
 @pytest.fixture

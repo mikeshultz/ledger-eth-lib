@@ -81,6 +81,55 @@ class LedgerCommands:
         P2=b"\x00",
     )
 
+    SIGN_TYPED_DATA_FULL = ISO7816Command(
+        CLA=b"\xe0",
+        INS=b"\x0c",
+        P1=b"\x00",
+        P2=b"\x01",
+    )
+
+    EIP712_STRUCT_DEF_NAME = ISO7816Command(
+        CLA=b"\xe0",
+        INS=b"\x1a",
+        P1=b"\x00",
+        P2=b"\x00",
+    )
+
+    EIP712_STRUCT_DEF_FIELD = ISO7816Command(
+        CLA=b"\xe0",
+        INS=b"\x1a",
+        P1=b"\x00",
+        P2=b"\xff",
+    )
+
+    EIP712_STRUCT_IMPL_ROOT = ISO7816Command(
+        CLA=b"\xe0",
+        INS=b"\x1c",
+        P1=b"\x00",
+        P2=b"\x00",
+    )
+
+    EIP712_STRUCT_IMPL_ARRAY = ISO7816Command(
+        CLA=b"\xe0",
+        INS=b"\x1c",
+        P1=b"\x00",
+        P2=b"\x0f",
+    )
+
+    EIP712_STRUCT_IMPL_FIELD = ISO7816Command(
+        CLA=b"\xe0",
+        INS=b"\x1c",
+        P1=b"\x00",  # 0x00 - Complete send | 0x01 - Partial send, more to come
+        P2=b"\xff",
+    )
+
+    EIP712_STRUCT_IMPL_FIELD_PARTIAL = ISO7816Command(
+        CLA=b"\xe0",
+        INS=b"\x1c",
+        P1=b"\x01",  # 0x00 - Complete send | 0x01 - Partial send, more to come
+        P2=b"\xff",
+    )
+
     @staticmethod
     def get(name: str) -> bytes:
         """Format a Ledger APDU command."""
