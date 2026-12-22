@@ -1,7 +1,9 @@
 """ledgereth, a library to interface with ledger-app-eth on Ledger hardware wallets."""
+
 from importlib.metadata import metadata
+
 from ledgereth.accounts import find_account, get_account_by_path, get_accounts
-from ledgereth.messages import sign_message, sign_typed_data_draft
+from ledgereth.messages import sign_message, sign_typed_data, sign_typed_data_draft
 from ledgereth.objects import (
     SignedTransaction,
     SignedType1Transaction,
@@ -27,6 +29,7 @@ __all__ = [
     "get_accounts",
     "sign_message",
     "sign_transaction",
+    "sign_typed_data",
     "sign_typed_data_draft",
 ]
 __version__ = meta["Version"]

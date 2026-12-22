@@ -6,9 +6,14 @@ from eth_account import Account
 from eth_account.messages import encode_defunct, encode_typed_data
 
 from ledgereth.accounts import get_accounts
-from ledgereth.messages import sign_message, sign_typed_data_draft
+from ledgereth.messages import sign_message, sign_typed_data, sign_typed_data_draft
 
-from .fixtures import eip712_dict, large_message
+from .fixtures import (
+    eip712_dict,
+    eip712_nested_apdus,
+    eip712_nested_dict,
+    large_message,
+)
 
 
 def test_sign_message(yield_dongle):
@@ -72,3 +77,18 @@ def test_sign_typed_data(yield_dongle):
 
         vrs = (signed.v, signed.r, signed.s)
         assert sender == Account.recover_message(signable, vrs)
+
+
+def test_sign_typed_data_nested_arrays(mock_typed_data_dongle):
+    """Test full EIP-712 signing against the APDUs of LedgerHQ's own client"""
+    signable = encode_typed_data(full_message=eip712_nested_dict)
+    dongle = mock_typed_data_dongle(eip712_nested_dict)
+    sender = get_accounts(dongle=dongle, count=1)[0].address
+
+    signed = sign_typed_data(eip712_nested_dict, dongle=dongle)
+
+    assert [apdu.hex() for apdu in dongle.eip712_apdus] == eip712_nested_apdus
+    assert signed.domain_hash == signable.header
+    assert signed.message_hash == signable.body
+    vrs = (signed.v, signed.r, signed.s)
+    assert sender == Account.recover_message(signable, vrs)

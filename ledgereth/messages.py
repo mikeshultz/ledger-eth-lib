@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import binascii
 import struct
+from typing import Any
 
 from ledgereth.comms import Dongle, dongle_send_data, init_dongle
 from ledgereth.constants import DATA_CHUNK_SIZE, DEFAULT_PATH_STRING
+from ledgereth.eip712 import build_typed_data_commands, hash_typed_data
 from ledgereth.objects import SignedMessage, SignedTypedMessage
 from ledgereth.types import Text
 from ledgereth.utils import (
@@ -14,6 +16,18 @@ from ledgereth.utils import (
     is_bip32_path,
     parse_bip32_path,
 )
+
+
+def decode_signature(retval: bytes | None) -> tuple[int, int, int]:
+    """Decode the v, r and s values of a signature returned by the Ledger."""
+    if retval is None or len(retval) < 64:
+        raise Exception("Invalid response from Ledger")
+
+    return (
+        int(retval[0]),
+        int(binascii.hexlify(retval[1:33]), 16),
+        int(binascii.hexlify(retval[33:65]), 16),
+    )
 
 
 def sign_message(
@@ -73,14 +87,7 @@ def sign_message(
             )
         chunk_count += 1
 
-    if retval is None or len(retval) < 64:
-        raise Exception("Invalid response from Ledger")
-
-    v = int(retval[0])
-    r = int(binascii.hexlify(retval[1:33]), 16)
-    s = int(binascii.hexlify(retval[33:65]), 16)
-
-    signed = SignedMessage(message, v, r, s)
+    signed = SignedMessage(message, *decode_signature(retval))
 
     # If this func inited the dongle, then close it, otherwise core dump
     if not given_dongle:
@@ -144,16 +151,57 @@ def sign_typed_data_draft(
         Lc=len(payload).to_bytes(1, "big"),
     )
 
-    if retval is None or len(retval) < 64:
-        raise Exception("Invalid response from Ledger")
-
-    v = int(retval[0])
-    r = int(binascii.hexlify(retval[1:33]), 16)
-    s = int(binascii.hexlify(retval[33:65]), 16)
-
-    signed = SignedTypedMessage(domain_hash, message_hash, v, r, s)
+    signed = SignedTypedMessage(domain_hash, message_hash, *decode_signature(retval))
 
     # If this func inited the dongle, then close it, otherwise core dump
+    if not given_dongle:
+        dongle.close()
+
+    return signed
+
+
+def sign_typed_data(
+    typed_data: dict[str, Any],
+    sender_path: str = DEFAULT_PATH_STRING,
+    dongle: Dongle | None = None,
+) -> SignedTypedMessage:
+    """Sign `EIP-712`_ typed data, showing its fields on the Ledger device.
+
+    The device displays every field of the domain and the message for review. The
+    Ethereum app only accepts messages without Ledger metadata when its "Raw
+    messages" or "Blind signing" setting is enabled.
+
+    :param typed_data: (:code:`dict`) - Typed data with ``types``,
+        ``primaryType``, ``domain`` and ``message``, as given to
+        ``eth_signTypedData_v4``
+    :param sender_path: (:code:`str`) - HD derivation path for the account to
+        sign with. Defaults to first account in the derivation path.
+    :param dongle: (:class:`ledgerblue.Dongle.Dongle`) -  The Dongle instance to
+        use to communicate with the Ledger device
+    :return: :class:`ledgereth.objects.SignedTypedMessage` Signed message object
+
+    .. _`EIP-712`: https://eips.ethereum.org/EIPS/eip-712
+    """
+    if not is_bip32_path(sender_path):
+        raise ValueError("Invalid sender BIP32 path given to sign_typed_data")
+
+    commands = build_typed_data_commands(typed_data)
+    domain_hash, message_hash = hash_typed_data(typed_data)
+    path = parse_bip32_path(sender_path)
+
+    given_dongle = dongle is not None
+    dongle = init_dongle(dongle)
+
+    for command_name, data in commands:
+        dongle_send_data(dongle, command_name, data)
+
+    retval = dongle_send_data(
+        dongle,
+        "SIGN_TYPED_DATA_FULL",
+        (len(path) // 4).to_bytes(1, "big") + path,
+    )
+    signed = SignedTypedMessage(domain_hash, message_hash, *decode_signature(retval))
+
     if not given_dongle:
         dongle.close()
 
